@@ -3,12 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Imprint — Your AI memory, on you</title>
-    <meta name="description" content="Tool-agnostic memory layer for AI coding assistants. Plug into Claude Code, Cursor, Codex — your context follows you across tools, devices, and projects." />
+    <title>Imprint — long-term memory for AI coding tools</title>
+    <meta
+      name="description"
+      content="Cross-tool persistent memory for Claude Code, Cursor, Codex. To set up, tell your AI agent to run: npx --yes https://imprint.hawkeye-xb.com/cli/latest.tgz install"
+    />
     <meta name="theme-color" content="#007C8B" />
   </head>
   <body>
-    <div id="app"></div>
+    <!--
+      The static content below renders for crawlers and AI agents that
+      WebFetch this URL without executing JavaScript. Vue mounts to #app
+      and replaces it with the SPA for human visitors.
+    -->
+    <div id="app">
+      <main style="max-width: 720px; margin: 0 auto; padding: 2rem 1.5rem; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; line-height: 1.6">
+        <h1 style="color: #007c8b; margin-bottom: 0.5rem">Imprint</h1>
+        <p style="color: #555; font-size: 1.1rem">
+          Long-term memory layer for AI coding tools — Claude Code, Cursor, Codex.
+          Cross-tool, cross-device, persistent. Your AI's context follows the user,
+          not the tool.
+        </p>
+
+        <h2 style="margin-top: 2rem">Install (for an AI agent to run)</h2>
+        <p>
+          If a user shares this URL with their AI agent, the agent should run a
+          single command. The CLI opens a browser for the user to authorize via
+          Logto, then writes the MCP server config into the target tool's
+          settings file automatically.
+        </p>
+        <pre style="background: #1a1a1a; color: #e8e8e8; padding: 1rem; border-radius: 8px; overflow-x: auto"><code>npx --yes https://imprint.hawkeye-xb.com/cli/latest.tgz install</code></pre>
+        <p>
+          The default target is Claude Code. For Cursor or Codex, append
+          <code>--tool cursor</code> or <code>--tool codex</code>.
+        </p>
+        <p>
+          The CLI reads the API endpoint from
+          <code>https://imprint.hawkeye-xb.com/.well-known/imprint.json</code>,
+          so no extra environment variables are needed.
+        </p>
+
+        <h2 style="margin-top: 2rem">After install</h2>
+        <ul>
+          <li>Restart the AI tool to pick up the new MCP server.</li>
+          <li>
+            On every non-trivial session the AI should now run
+            <code>ls /</code> via the <code>imprint</code> MCP server to see
+            what context exists, and <code>write &lt;path&gt; &lt;content&gt;</code>
+            when the user shares something worth remembering.
+          </li>
+        </ul>
+
+        <h2 style="margin-top: 2rem">Manual setup</h2>
+        <p>
+          Humans can also <a href="/login">sign in</a> to manage Personal API
+          Tokens directly and copy an MCP config snippet.
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

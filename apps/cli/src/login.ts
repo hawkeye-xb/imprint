@@ -1,7 +1,7 @@
 import http from "node:http";
 import os from "node:os";
 import crypto from "node:crypto";
-import { DASHBOARD_URL, writeCredentials } from "./config.js";
+import { DASHBOARD_URL, resolveApiBase, writeCredentials } from "./config.js";
 import { findFreePort, openBrowser, successPage, errorPage } from "./utils.js";
 
 const TOKEN_PREFIX = "imp_";
@@ -23,7 +23,8 @@ export async function login(): Promise<string> {
   openBrowser(url.toString());
 
   const token = await tokenPromise;
-  await writeCredentials(token);
+  const apiBase = await resolveApiBase();
+  await writeCredentials(token, apiBase);
   console.log(`✓ Logged in. Token saved.`);
   return token;
 }

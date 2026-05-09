@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
-import { API_BASE, readCredentials } from "./config.js";
+import { readCredentials, resolveApiBase } from "./config.js";
 import { login } from "./login.js";
 
 type Tool = "claude-code" | "cursor" | "codex";
@@ -18,15 +18,17 @@ export async function install(args: string[]): Promise<void> {
     if (!creds) throw new Error("login completed but credentials still missing");
   }
 
+  const apiBase = await resolveApiBase();
+
   switch (tool) {
     case "claude-code":
-      await installClaudeCode(creds.token);
+      await installClaudeCode(creds.token, apiBase);
       break;
     case "cursor":
-      await installCursor(creds.token);
+      await installCursor(creds.token, apiBase);
       break;
     case "codex":
-      await installCodex(creds.token);
+      await installCodex(creds.token, apiBase);
       break;
   }
 }
@@ -77,22 +79,22 @@ async function mergeJsonMcpServer(
   await fs.writeFile(filePath, JSON.stringify(config, null, 2) + "\n");
 }
 
-async function installClaudeCode(token: string): Promise<void> {
+async function installClaudeCode(token: string, apiBase: string): Promise<void> {
   const settingsPath = path.join(os.homedir(), ".claude", "settings.json");
   await mergeJsonMcpServer(settingsPath, "imprint", {
     type: "http",
-    url: `${API_BASE}/mcp`,
+    url: `${apiBase}/mcp`,
     headers: { Authorization: `Bearer ${token}` },
   });
   console.log(`✓ Claude Code: wrote mcpServers.imprint to ${settingsPath}`);
   console.log(`  Restart Claude Code to pick up the new server.`);
 }
 
-async function installCursor(token: string): Promise<void> {
+async function installCursor(token: string, apiBase: string): Promise<void> {
   const settingsPath = path.join(os.homedir(), ".cursor", "mcp.json");
   // Cursor auto-detects transport from `url`; no explicit type field needed.
   await mergeJsonMcpServer(settingsPath, "imprint", {
-    url: `${API_BASE}/mcp`,
+    url: `${apiBase}/mcp`,
     headers: { Authorization: `Bearer ${token}` },
   });
   console.log(`✓ Cursor: wrote mcpServers.imprint to ${settingsPath}`);
@@ -103,7 +105,7 @@ const CODEX_MARK_BEGIN =
   "# === imprint:begin (managed — do not edit between markers) ===";
 const CODEX_MARK_END = "# === imprint:end ===";
 
-async function installCodex(token: string): Promise<void> {
+async function installCodex(token: string, apiBase: string): Promise<void> {
   const configPath = path.join(os.homedir(), ".codex", "config.toml");
   await fs.mkdir(path.dirname(configPath), { recursive: true });
 
@@ -117,7 +119,7 @@ async function installCodex(token: string): Promise<void> {
   const block = [
     CODEX_MARK_BEGIN,
     "[mcp_servers.imprint]",
-    `url = "${API_BASE}/mcp"`,
+    `url = "${apiBase}/mcp"`,
     "",
     "[mcp_servers.imprint.headers]",
     `Authorization = "Bearer ${token}"`,
