@@ -51,11 +51,9 @@ export function createApiRoutes() {
       return c.json({ error: "invalid request", issues: parsed.error.issues }, 400);
     }
 
-    // Make sure the user row exists before we attach a token to it.
-    // The Logto JWT carries email in a custom claim; in a fuller build
-    // we'd verify it server-side. For now the dashboard sends the email
-    // on its first authenticated call (TODO).
-    await upsertUser(c.env.DB, auth.userId, "");
+    // Ensure the user row exists before attaching a token. Email is
+    // best-effort from the JWT `email` claim; null is fine.
+    await upsertUser(c.env.DB, auth.userId, auth.email ?? null);
 
     const minted = await mintToken(c.env.TOKEN_HASH_PEPPER);
     const id = crypto.randomUUID();

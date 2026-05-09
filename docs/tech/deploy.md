@@ -20,11 +20,10 @@
 ### 1. 创建 GitHub repo（待用户执行）
 
 ```bash
-# 推荐用 gh CLI
-gh repo create <username>/imprint --public --source=. --remote=origin --push
+gh repo create <username>/imprint --private --source=. --remote=origin --push
 ```
 
-repo 必须是 public（开源），或者付费版 Cloudflare 才支持 private repo。
+> CF Workers Builds 和 Pages 都**支持私有仓库**——授权 Cloudflare 的 GitHub App 时勾选这个 repo 即可。MVP 阶段先闭源；想开源时改 visibility 不影响部署。
 
 ### 2. 创建 D1 数据库
 
@@ -32,11 +31,11 @@ repo 必须是 public（开源），或者付费版 Cloudflare 才支持 private
 
 ```
 Workers & Pages → D1 → Create database
-名称：imprint-prod
+名称：imprint        ← 必须和 apps/worker/wrangler.toml 里的 database_name 完全一致
 位置：自动（亚太）
 ```
 
-记录 `database_id`，写入 `apps/worker/wrangler.toml` 的 `[[d1_databases]]` 段。
+记录 `database_id`，替换 `apps/worker/wrangler.toml` 里的 `PLACEHOLDER_REPLACE_AFTER_D1_CREATE`。
 
 ### 3. 接入 Worker（apps/worker）
 
@@ -54,19 +53,21 @@ Workers & Pages → Create → Connect to Git
 | Install command | `cd ../.. && pnpm install --frozen-lockfile` |
 | Build command | (留空) |
 | Deploy command | `pnpm wrangler d1 migrations apply imprint --remote && pnpm wrangler deploy` |
+| Root directory | `apps/worker` |
 
 > Deploy 命令显式跑 migration——wrangler deploy **不会**自动 apply migrations。
 > CF Workers Builds 在你账号上下文中执行 wrangler，不需要显式设置 API Token。
 
 环境变量（在 Cloudflare Dashboard 的 Worker Settings → Variables and Secrets 配置，**不要写进 wrangler.toml**）：
 
-| 变量 | 类型 | 说明 |
+| 变量 | 类型 | 值 |
 |---|---|---|
-| `LOGTO_ENDPOINT` | Plain text | Logto 实例 URL |
-| `LOGTO_APP_ID` | Plain text | Logto 应用 ID |
-| `LOGTO_JWKS_URI` | Plain text | Logto JWKS 端点 |
-| `LOGTO_AUDIENCE` | Plain text | JWT audience，对应 Worker 域名 |
-| `TOKEN_HASH_PEPPER` | Secret | PAT 哈希时拼接的 pepper，随机 32 字节 hex |
+| `LOGTO_ENDPOINT` | Plain text | `https://fn2daz.logto.app` |
+| `LOGTO_APP_ID` | Plain text | `umq1fdqazk83xq8760z9a` |
+| `LOGTO_JWKS_URI` | Plain text | `https://fn2daz.logto.app/oidc/jwks` |
+| `LOGTO_AUDIENCE` | Plain text | **同 `LOGTO_APP_ID`** —— Worker 校验的是 SPA 的 ID token，audience claim 等于 client_id |
+| `DASHBOARD_ORIGIN` | Plain text | `https://imprint.hawkeye-xb.com` |
+| `TOKEN_HASH_PEPPER` | **Secret** | 随机 32 字节 hex；本地用 `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` 生成，复制进 Dashboard，**别贴聊天里、别 commit** |
 
 D1 binding 已经在 `wrangler.toml` 声明，Cloudflare 自动绑定到部署。
 
@@ -83,20 +84,26 @@ Workers & Pages → Create → Pages → Connect to Git
 
 环境变量：
 
-| 变量 | 说明 |
+| 变量 | 值 |
 |---|---|
-| `VITE_API_BASE` | Worker 公网 URL，例如 `https://imprint-worker.<account>.workers.dev` |
-| `VITE_LOGTO_ENDPOINT` | 同上 |
-| `VITE_LOGTO_APP_ID` | 同上 |
+| `VITE_API_BASE` | `https://imprint-api.hawkeye-xb.com`（域名指向 Worker 后填这个；过渡期可填 `https://imprint-worker.<account>.workers.dev`） |
+| `VITE_LOGTO_ENDPOINT` | `https://fn2daz.logto.app` |
+| `VITE_LOGTO_APP_ID` | `umq1fdqazk83xq8760z9a` |
+
+> Dashboard 的 `pnpm build` 会自动把 CLI 打成 tarball 放到 `dist/cli/latest.tgz`，部署后访问 `https://imprint.hawkeye-xb.com/cli/latest.tgz` 即可。无需额外配置。
 
 ### 5. 域名
 
 ```
-imprint.hawkeye-xb.com    →  Pages (dashboard)
-api.imprint.hawkeye-xb.com →  Worker
+imprint.hawkeye-xb.com      →  Pages (dashboard)
+imprint-api.hawkeye-xb.com  →  Worker
 ```
 
-在 Cloudflare DNS 加 CNAME 指向 Pages / Worker 域名。
+在 Cloudflare DNS 加 CNAME 指向 Pages / Worker 域名。**绑域名后，回到 Logto Console 把这两个域名加进 SPA 的 Redirect URIs / CORS / Post sign-out URIs**：
+
+- Redirect URI：`https://imprint.hawkeye-xb.com/callback`
+- Post sign-out URI：`https://imprint.hawkeye-xb.com/`
+- CORS Allowed Origin：`https://imprint.hawkeye-xb.com`
 
 ---
 
@@ -120,15 +127,15 @@ D1 migration 通过 wrangler 在 deploy 时执行：
 # apps/worker/wrangler.toml
 [[d1_databases]]
 binding = "DB"
-database_name = "imprint-prod"
+database_name = "imprint"
 database_id = "..."
 migrations_dir = "migrations"
 ```
 
-每次 push 后，CI 跑：
+每次 push 后，CF Workers Builds 跑（来自前面的 Deploy command）：
 
 ```bash
-pnpm wrangler d1 migrations apply imprint-prod --remote
+pnpm wrangler d1 migrations apply imprint --remote
 ```
 
 **新 migration 只能 append**，禁止改已经 ship 过的 migration 文件。

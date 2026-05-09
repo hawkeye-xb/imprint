@@ -1,7 +1,8 @@
 import { createApp } from "vue";
-import { createPinia } from "pinia";
+import { createLogto } from "@logto/vue";
 import App from "./App.vue";
 import { router } from "./router";
+import { logtoConfig } from "./logto";
 import "./styles.css";
 
-createApp(App).use(createPinia()).use(router).mount("#app");
+createApp(App).use(createLogto, logtoConfig).use(router).mount("#app");

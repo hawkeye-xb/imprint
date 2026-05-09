@@ -28,6 +28,6 @@ migrations_dir = "migrations"
 # Dashboard per environment.
 [vars]
 # Used to construct CLAUDE.md MCP config snippet shown in the dashboard.
-PUBLIC_MCP_URL = "https://api.imprint.hawkeye-xb.com/mcp"
-# Allowed CORS origin for the dashboard.
+PUBLIC_MCP_URL = "https://imprint-api.hawkeye-xb.com/mcp"
+# Allowed CORS origin for the dashboard. Comma-separated for multi-origin (e.g. local + prod).
 DASHBOARD_ORIGIN = "https://imprint.hawkeye-xb.com"

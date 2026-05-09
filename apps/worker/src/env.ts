@@ -28,6 +28,8 @@ export interface AuthContext {
   source: "logto" | "pat";
   /** Token row ID, only set for `pat`. */
   tokenId?: string;
+  /** Email from JWT `email` claim, only available for `logto` source. */
+  email?: string;
 }
 
 export type Variables = {

@@ -14,9 +14,6 @@ import { RouterLink } from "vue-router";
       <RouterLink to="/login">
         <button>Get started</button>
       </RouterLink>
-      <a href="https://github.com/" target="_blank" rel="noopener">
-        <button class="secondary">Source on GitHub</button>
-      </a>
     </div>
   </section>
 

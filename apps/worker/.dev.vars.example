@@ -1,11 +1,16 @@
 # Copy to .dev.vars (gitignored) and fill in real values for local dev.
 # Production secrets live in Cloudflare Dashboard, never in this file.
 
-# Logto (web auth)
+# Logto (web auth).
+# We verify ID tokens issued to the SPA, so LOGTO_AUDIENCE matches LOGTO_APP_ID.
+# This avoids needing an API resource configuration in Logto Cloud.
 LOGTO_ENDPOINT="https://your-tenant.logto.app"
-LOGTO_APP_ID="your-app-id"
+LOGTO_APP_ID="your-spa-app-id"
 LOGTO_JWKS_URI="https://your-tenant.logto.app/oidc/jwks"
-LOGTO_AUDIENCE="https://api.imprint.hawkeye-xb.com"
+LOGTO_AUDIENCE="your-spa-app-id"
+
+# CORS origin override for local dev. Defaults to prod value in wrangler.toml [vars].
+DASHBOARD_ORIGIN="http://localhost:5173"
 
 # Pepper for hashing Personal API Tokens. Generate with:
 #   node -e "console.log(crypto.randomBytes(32).toString('hex'))"

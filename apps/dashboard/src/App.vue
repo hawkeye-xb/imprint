@@ -1,23 +1,35 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from "vue-router";
+import { RouterLink, RouterView, useRouter } from "vue-router";
+import { useLogto } from "@logto/vue";
+import { callbackUrl, postSignOutUrl } from "./logto";
+
+const { isAuthenticated, signIn, signOut } = useLogto();
+const router = useRouter();
+
+async function handleLogin() {
+  await signIn(callbackUrl);
+}
+
+async function handleLogout() {
+  await signOut(postSignOutUrl);
+  router.push("/");
+}
 </script>
 
 <template>
   <header class="topbar">
     <RouterLink to="/" class="brand">Imprint</RouterLink>
     <nav>
-      <RouterLink to="/dashboard">Dashboard</RouterLink>
-      <RouterLink to="/memories">Memories</RouterLink>
-      <RouterLink to="/login">Login</RouterLink>
+      <RouterLink v-if="isAuthenticated" to="/dashboard">Dashboard</RouterLink>
+      <button v-if="!isAuthenticated" class="link-btn" @click="handleLogin">Login</button>
+      <button v-else class="link-btn" @click="handleLogout">Logout</button>
     </nav>
   </header>
   <main class="container">
     <RouterView />
   </main>
   <footer class="footer">
-    <p>
-      Open source under <a href="https://www.elastic.co/licensing/elastic-license">ELv2</a>.
-    </p>
+    <p>Imprint — tool-agnostic memory for AI coding assistants.</p>
   </footer>
 </template>
 
@@ -39,12 +51,25 @@ import { RouterLink, RouterView } from "vue-router";
 nav {
   display: flex;
   gap: 1.5rem;
+  align-items: center;
 }
 nav a {
   color: var(--text-muted);
   text-decoration: none;
 }
 nav a.router-link-active {
+  color: var(--brand);
+}
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.link-btn:hover {
+  background: none;
   color: var(--brand);
 }
 .container {
@@ -58,8 +83,5 @@ nav a.router-link-active {
   padding: 1rem;
   color: var(--text-muted);
   font-size: 0.875rem;
-}
-.footer a {
-  color: var(--text-muted);
 }
 </style>

@@ -1,11 +1,24 @@
 <script setup lang="ts">
-// Logto integration is wired up in the next iteration. For now, this page
-// is a placeholder so routes resolve and the navbar renders correctly.
+import { onMounted } from "vue";
+import { useRouter } from "vue-router";
+import { useLogto } from "@logto/vue";
+import { callbackUrl } from "../logto";
+
+const { isAuthenticated, signIn } = useLogto();
+const router = useRouter();
+
+onMounted(async () => {
+  if (isAuthenticated.value) {
+    router.replace("/dashboard");
+    return;
+  }
+  await signIn(callbackUrl);
+});
 </script>
 
 <template>
   <div class="card">
-    <h2>Sign in</h2>
-    <p>Logto integration coming soon. This is a placeholder route.</p>
+    <h2>Redirecting to Logto…</h2>
+    <p>If nothing happens, your popup blocker may have intercepted the redirect.</p>
   </div>
 </template>

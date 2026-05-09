@@ -62,7 +62,8 @@ export const requireLogto: MiddlewareHandler<{
     if (typeof sub !== "string" || sub.length === 0) {
       return unauthorized(c, "jwt missing sub claim");
     }
-    c.set("auth", { userId: sub, source: "logto" });
+    const email = typeof payload.email === "string" ? payload.email : undefined;
+    c.set("auth", { userId: sub, source: "logto", email });
     await next();
   } catch (err) {
     return unauthorized(c, "jwt verification failed: " + (err as Error).message);

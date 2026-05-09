@@ -1,0 +1,25 @@
+{
+  "name": "@imprint/cli",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Imprint CLI — login + install MCP server config for AI coding tools.",
+  "license": "Elastic-2.0",
+  "bin": {
+    "imprint": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.6.3"
+  }
+}
