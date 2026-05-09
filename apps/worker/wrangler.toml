@@ -21,7 +21,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "imprint"
-database_id = "PLACEHOLDER_REPLACE_AFTER_D1_CREATE"
+database_id = "f752d2bd-e53e-4ccd-b0f1-ef78b5356459"
 migrations_dir = "migrations"
 
 # Public-facing variables (non-secret). Real values are set in Cloudflare
