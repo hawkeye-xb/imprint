@@ -186,20 +186,68 @@ CF 那边的事：
 
 CI/CD 暂时没接 GitHub Actions——MVP 阶段宁可手 deploy 也不引入构建复杂度。后续接 CF Workers Builds 即可。
 
-### 7. AI 行为：tool description 是真正的 system prompt
+### 7. AI 行为：双层注入（initialize.instructions + tool description）
 
-最核心的洞察：**MCP `query` tool 的 description 字段是每个连接进来的 AI 都看得到的指令**。Claude Code / Cursor / Codex 都把它注入 LLM 的 tool 定义部分，不需要用户在 `~/.claude/CLAUDE.md` 或 `.cursorrules` 里贴任何东西。
+最初版本把所有指令塞进 MCP `tools/list` 的 description 字段，~340 词。这有效——但有个被低估的事实：**description 是延迟加载的**，agent 只在决定调具体工具时才把它读进 context。如果 agent 还没意识到该用 imprint，永远看不到 description。
 
-description 最终版本（~340 词）的关键设计：
+观察到的行为分裂：
 
-- 第一段定位：**"long-term memory layer ... grows alongside the user across tools and time"**——AI 立刻知道这不是项目级临时缓存
-- **"Treat memory as your default first move, not an afterthought"**——主动姿态而不是"if needed"
-- **"Don't ask the user 'what should I know about you?' — check first"**——直接禁止常见的被动行为
-- **"Save instinctively ... don't wait for 'please remember this'"**——拐点是用户随口说出 preference / decision 的那一刻
-- **"What to save / What NOT to save"** 两个清单——避免把代码本身、git history 这些可以重新查的东西塞进记忆
-- **路径约定 = AI 自己定**——保持产品定位
+- 用户问"你知道我是谁吗"——agent 看 MCP 列表里有 `user-imprint`，主动读 description，触发 `ls /`，没问题
+- 用户给一个普通工作请求——agent 不会先逐个读 MCP 工具的描述，直接动手；imprint 永远没机会被加载
+- Cursor 比 CC 更明显，因为 CC 自带 auto-memory 兜底；Cursor 必须用户明说 "imprint" 才查
 
-每条接进来的连接都看到这段。**不需要每个工具单独配置一份系统提示词**。
+修复：MCP 规范（2025-03-26）在 `initialize` 响应里有顶级 `instructions?: string` 字段。Claude Code / Cursor 都会把它直接注入 system prompt，**和 user rules 并列**——这才是注入"何时调用"的正确层。
+
+```ts
+// apps/worker/src/mcp/server.ts
+case "initialize": {
+  return {
+    jsonrpc: "2.0", id,
+    result: {
+      protocolVersion: "2025-03-26",
+      capabilities: { tools: {} },
+      serverInfo: { name: "imprint", version: "0.0.1" },
+      instructions: SERVER_INSTRUCTIONS,  // ← 关键
+    },
+  };
+}
+```
+
+指令分两层：
+
+- **`initialize.instructions`（即时层，~140 词）**：何时调用、为什么调用——"先 `ls /`、主动 write、矛盾就 update / rm"。每会话开头就进 system prompt。
+- **`tools/list[].description`（延迟层）**：怎么用——白名单语法、path 约定、该存什么不该存什么。agent 调用工具时才读。
+
+行为验证：改完之后 Cursor 给"今天下午建议我做点啥"这种开放请求，agent 主动 `ls /` 然后 `cat` 9-10 次，给出基于 imprint 内容的具体回答。CC 一样。这是 description-only 阶段从未达到的跨工具一致性。
+
+边界（已知）：纯任务级请求（"写个 TS 小工具，先对齐风格"）agent 仍可能选择直接问用户当前任务偏好，而不是去查 `users/working-style.md`。从 agent 视角这是合理的——你说的就是"对一下风格"。要把这种边界也覆盖，要么 instructions 措辞再加狠（明示"写代码或问编码偏好前先查 `users/`"），要么退到 host-level always-apply rule（opt-in 写 `~/.claude/CLAUDE.md` / `~/.cursor/rules/imprint.mdc`）。后者侵入用户全局配置，所以暂时不默认。
+
+### 8. Bootstrap：让首次 ls / 自带说明书
+
+`imprint install` 写完 MCP 配置后，CLI 末尾多走一步：往用户的 imprint 里写一份默认协作约定 `users/_imprint-usage.md`（仅当文件不存在；幂等）。
+
+```ts
+// apps/cli/src/install.ts
+async function bootstrapUsageDoc(token, apiBase) {
+  const url = `${apiBase}/api/v1/memories/users/_imprint-usage.md`;
+  const head = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (head.status === 200) return;  // 用户已经定制过；不动
+  if (head.status !== 404) return;  // 未知错误；跳过（非致命）
+  await fetch(`${apiBase}/api/v1/memories`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ path: "users/_imprint-usage.md", content: USAGE_DOC }),
+  });
+}
+```
+
+为什么有用：
+
+- 文件名下划线开头，按字母序首位——agent 第一次 `ls /` 时它最显眼
+- 内容写明何时触发、path taxonomy、entry shape（rule + **Why:** + **How to apply:**）、隐私红线
+- 是用户自己的数据，可随手编辑或 `rm`，不会被重新覆盖（`head.status === 200` 短路）
+
+这是 instructions 的第三层加固——指令在 system prompt（即时层）、syntax 在 tool description（延迟层）、协作约定在 usage doc（用户文件层）。三层互为兜底。
 
 ---
 
@@ -232,10 +280,17 @@ description 最终版本（~340 词）的关键设计：
 
 ---
 
+## 已落地（0.1.x → 0.2.0）
+
+- [x] **`initialize.instructions` 字段**：把"何时调用 imprint"从 tool description（延迟层）提到 system prompt（即时层）。Worker 重新部署后跨 CC + Cursor 行为一致
+- [x] **CLI install bootstrap `users/_imprint-usage.md`**：装机末尾幂等写入默认协作约定，让首次 `ls /` 自带说明书
+
 ## 下一步（v0.2 备忘）
 
-- [ ] CF Workers Builds 接 GitHub，push to main 自动部署
+- [ ] CF Workers Builds 接 GitHub，push to main 自动部署（**当前 CLAUDE.md 写的"auto-deploy"是 aspiration，实际还是 `wrangler deploy` 手发**）
 - [ ] vitest 单测，**重点覆盖 `packages/shared/src/query.ts` 白名单解析**——这是安全边界
+- [ ] **修复 CLI install 写入路径**：当前 `installClaudeCode` 写到 `~/.claude/settings.json`，但 Claude Code 实际从 `~/.claude.json`（user scope）或项目根 `.mcp.json` 读 MCP 配置——`settings.json` 里的 `mcpServers` 字段是无效的。修法：调用 `claude mcp add --scope user` 或直接写 `~/.claude.json`
+- [ ] **`instructions` 措辞补强**：当前对纯任务级请求（"写个新工具，先对齐风格"）触发不到——agent 选择直接问用户当前任务偏好。把"写代码 / 设计模块 / 询问编码偏好前"也明确纳入触发条件；或退路是 host-level always-apply rule（opt-in 写 `~/.claude/CLAUDE.md` / `~/.cursor/rules/imprint.mdc`）
 - [ ] Codex CLI 如果 HTTP MCP transport 不稳，加一个 stdio bridge 子命令（`imprint mcp-stdio` 把 stdin/stdout 桥接到 prod HTTP /mcp）
 - [ ] 多工具支持：Windsurf、Continue（VS Code 插件）等
 - [ ] 用量监控：CF Workers analytics + Logto MAU 看板

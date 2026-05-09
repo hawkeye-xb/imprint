@@ -277,31 +277,94 @@ This is the kind of approach that makes purists wince ("you should use a real pa
 
 You can install an MCP server perfectly, configure auth flawlessly, and the AI will still ignore it — because nothing told the AI *when* to use it.
 
-It turns out you don't need to ship a separate prompt. **The MCP `tools/list` description is the system prompt.** Claude Code, Cursor, and Codex all inject the description into the LLM's tool-definition section, which is part of the working context for every conversation.
+There are three different layers in the MCP protocol where you can put behavior-shaping text, and they sit at very different distances from the model's attention:
 
-Treat the description as instructions, not as documentation. Our `query` tool went from this (the syntax-only original):
+| Slot | When the model sees it | Right for |
+|---|---|---|
+| `initialize.instructions` | Injected into the system prompt at connection time | When/why to call the server |
+| `tools/list[].description` | Read when the model decides to look at a specific tool | How to call it (syntax, conventions) |
+| Memory contents (e.g., a seeded usage doc) | Read on the first `ls /` after install | Reinforcement, user-editable preferences |
 
-> "Run a single command against your Imprint memory store. Whitelist: ls, cat, grep, write, rm. Use `ls /` at the start of each session."
+Most MCP server tutorials only mention the second one. We started there too — it's load-bearing — but it's not enough on its own.
 
-To this (excerpts):
+### Why tool description alone isn't enough
 
-> "This is the user's long-term memory layer — context accumulating across Claude Code, Cursor, Codex, devices, and project directories. Without it, every session starts from amnesia. With it, you grow alongside the user across tools and time.
+The naive approach — *"put everything in `tools/list[].description`"* — works great when the user explicitly mentions the server (*"check my imprint memory"*) and fails silently when the user just wants help with a task. The reason is structural: **tool descriptions are lazy-loaded.** The model only consults a tool's description after it has decided the tool might be relevant. If memory recall isn't already in the model's working set as a *first-resort move*, the description never gets read in time to shape behavior.
+
+We watched this happen. With description-only, Cursor sessions reliably ignored memory until the user typed the magic word "imprint." Claude Code did slightly better thanks to its own auto-memory layer, but the cross-tool consistency we wanted wasn't there.
+
+### Promote "when" into the system prompt
+
+The MCP 2025-03-26 spec defines an optional `instructions` field on the `initialize` response, alongside `serverInfo` and `capabilities`. Compliant clients (Claude Code, Cursor) inject this string into the system prompt — same attention layer as user-defined rules. The protocol gives you exactly the lever you need; it's just not advertised.
+
+```ts
+// apps/worker/src/mcp/server.ts
+case "initialize": {
+  return {
+    jsonrpc: "2.0", id,
+    result: {
+      protocolVersion: "2025-03-26",
+      capabilities: { tools: {} },
+      serverInfo: { name: "imprint", version: "0.0.1" },
+      instructions: SERVER_INSTRUCTIONS,   // ← the behavioral lever
+    },
+  };
+}
+```
+
+`SERVER_INSTRUCTIONS` is short and directive — *when*, not *how*:
+
+> "This is the user's persistent memory layer across Claude Code, Cursor, Codex, and devices. Without it every session starts from amnesia.
 >
-> **Treat memory as your default first move, not an afterthought:**
+> Before responding to any non-trivial request, call the `query` tool with `ls /` to load existing context. Don't ask the user about their identity, role, projects, preferences, or constraints — check first. Treat this as the first step, not an optional one.
 >
-> - Open every non-trivial session with `ls /`. Don't ask the user 'what should I know about you?' — check first.
-> - Save instinctively. The moment the user reveals a preference or gives feedback, `write` it. Don't wait for 'please remember this' — by then the signal is gone.
-> - Update aggressively. Stale memories are worse than missing ones."
+> Save proactively. The moment the user reveals a preference, decision, constraint, or validates a judgment call, `write` it under a stable path. Don't wait for 'please remember this' — by then the signal is gone.
+>
+> Update aggressively. If a stored memory contradicts what you now observe, overwrite or `rm` it. Stale memories are worse than missing ones."
 
 Notice what's directive vs. neutral:
 
-- "*Don't ask the user* 'what should I know about you?'" — explicitly forbids the failure mode where the AI politely asks for context instead of fetching it.
-- "*By then the signal is gone*" — gives a *reason* the AI is supposed to internalize, not a rule to follow blindly.
-- "*Stale memories are worse than missing ones*" — frames the cost of inaction.
+- *"Don't ask the user 'what should I know about you?'"* — explicitly forbids the failure mode where the AI politely asks for context instead of fetching it.
+- *"By then the signal is gone"* — gives a *reason* the model can internalize, not a rule to follow blindly.
+- *"Stale memories are worse than missing ones"* — frames the cost of inaction so the model takes the destructive action when warranted.
 
-Tone matters. Passive framings ("you may use this if needed") produce models that never call the tool unprompted. Aggressive framings ("this is your default first move") get the AI checking memory at every session boundary, which is what we want.
+Tone matters. Passive framings ("you may use this if needed") produce models that never call the tool unprompted. Directive framings ("this is your default first move") get the AI checking memory at every session boundary, which is what we want.
 
-The whole description is ~340 words. That's a real chunk of context budget — comparable to the file-system MCP server's description — but it pays for itself: every connection, every session, every model gets the same brief without any user-side prompt engineering.
+The tool description, freed of the *when*-discussion, gets pared down to *how*: path conventions, what-to-save vs. what-not-to-save, the whitelist syntax. ~340 words shrinks to ~180.
+
+The behavior shift after this single change was the largest in the project. A new Cursor session asked *"what should I do this afternoon?"* — without any nudging — and the agent ran nine `query` calls in a row, building a picture of project state from memory before answering. Claude Code did the same. Tool-description-only had never reproduced that.
+
+### Reinforce with a seeded usage doc
+
+There's a third layer worth adding for free. When the CLI installs the MCP config, it also seeds a small `users/_imprint-usage.md` file in the user's memory — idempotent, only writes if missing:
+
+```ts
+// apps/cli/src/install.ts
+async function bootstrapUsageDoc(token, apiBase) {
+  const url = `${apiBase}/api/v1/memories/users/_imprint-usage.md`;
+  const head = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (head.status === 200) return;   // user already has it; don't clobber edits
+  if (head.status !== 404) return;   // unexpected; skip silently
+  await fetch(`${apiBase}/api/v1/memories`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ path: "users/_imprint-usage.md", content: USAGE_DOC }),
+  });
+}
+```
+
+Two things make this useful:
+
+1. **It sorts first under `ls /`** (underscore prefix), so the agent's first `query ls /` puts the primer on screen before anything else.
+2. **It's a user-editable artifact.** If the user wants to override the default taxonomy or add their own taste rules, they just `cat` and rewrite — no fork needed. The server-side `instructions` and tool description stay generic; per-user customization lives in the user's own data.
+
+Three layers (system prompt, tool description, user file) all reinforcing the same picture is sturdy. If one drifts — say, a new client doesn't surface `instructions` properly — the other two compensate.
+
+### What's still leaky
+
+Even with system-prompt promotion, the model has its own judgement about what counts as "non-trivial." Asked *"I want to start a new TypeScript tool, let's align on style first,"* the agent often skips the `ls /` and asks the user about CLI/runtime/lint preferences directly — which is a reasonable choice from its perspective (*"you said you want to align style with me, let me ask"*) but misses the existing `users/working-style.md` documenting global preferences.
+
+Tightening the instructions wording — *"specifically before writing code or asking the user about coding preferences, check `users/` first"* — closes most of this gap. Hard cases probably need an opt-in always-apply rule in the host's user-level config (`~/.claude/CLAUDE.md` block markers, `~/.cursor/rules/imprint.mdc`). We haven't shipped that yet — it's invasive enough that we want users to opt in explicitly, and the layered server-side approach already covers the bulk of sessions.
 
 ---
 
@@ -345,13 +408,14 @@ Now when our worker URL changed (we initially used `<account>.workers.dev`, then
 - **Publish to npm from the start.** Tarball-via-Pages was a nice bootstrap but `npx --yes @scope/name` is genuinely shorter for users to type and remember. The "wait until we know it works" hesitation cost more than just publishing.
 - **Pick a clean npm scope.** `@hawkeye-xb.com/imprint-cli` works but reads like an afterthought. A cleaner scope (`@imprint`, if available) would be worth the extra org setup.
 - **Self-test the full flow earlier.** Going from "I tested locally" to "another person ran the npx command on a fresh machine" surfaces issues you can't anticipate (npx-from-pnpm-workspace silently fails, etc.).
+- **Don't sleep on `initialize.instructions`.** It's a single optional field with one of the highest behavior-leverage in the entire MCP protocol. We had everything stuffed into tool description for two weeks before we realized why behavior was inconsistent across tools. Read the spec for the boring fields, not just the headline ones.
 
 ## What worked unreasonably well
 
 - **Hand-rolling MCP** instead of pulling in `@modelcontextprotocol/sdk`. The SDK assumes Node streams; on Cloudflare Workers, ~150 LOC of plain JSON-RPC over Hono was simpler and zero-surprise.
 - **Static HTML fallback inside `#app`.** Free SEO, free AI-readability, no SSR machinery.
 - **The well-known indirection pattern.** Decoupling shipped CLI binaries from your own infrastructure decisions is one of those small choices that pays off the day you need it.
-- **MCP tool description as the system prompt.** Once you internalize that this *is* the system prompt for every connection, the design pressure shifts from "how do we configure each AI tool" to "how do we write this paragraph well."
+- **Layered instructions: system prompt for *when*, tool description for *how*, seeded user file for reinforcement.** Once you see the difference between eager-loaded (system prompt) and lazy-loaded (tool description) attention, MCP server design gets a lot more deliberate. We thought tool description alone was the system prompt; the real one was sitting unused in `initialize.instructions`.
 
 ---
 
