@@ -31,6 +31,79 @@ export async function install(args: string[]): Promise<void> {
       await installCodex(creds.token, apiBase);
       break;
   }
+
+  await bootstrapUsageDoc(creds.token, apiBase);
+}
+
+/**
+ * Seed `users/_imprint-usage.md` on first install so any agent that runs
+ * `ls /` immediately sees a primer on how the user expects Imprint to be
+ * used. Idempotent: if the doc already exists we leave it alone (user
+ * may have customized it). Failures are non-fatal — bootstrap is a
+ * nice-to-have, never the reason install fails.
+ */
+const USAGE_DOC_PATH = "users/_imprint-usage.md";
+
+const USAGE_DOC = `# How to use Imprint (auto-seeded)
+
+This file was created by \`imprint install\` on first run as a primer for any AI agent that connects to this user's Imprint memory. Edit or \`rm\` it freely — it will only be re-seeded if missing.
+
+## Triggers
+
+- **Session start**: run \`ls /\` to see what context exists. Then \`cat\` or \`grep\` anything that might be relevant before asking the user identity questions.
+- **User reveals a preference / decision / constraint**: \`write\` it. Don't wait for explicit "remember this".
+- **Stored memory contradicts current observation**: overwrite or \`rm\` it. Stale memories are worse than missing ones.
+
+## Path taxonomy
+
+- \`users/<topic>.md\` — identity, working style, preferences, principles
+- \`projects/<name>/<topic>.md\` — per-project goals, constraints, decisions
+- \`feedback/<topic>.md\` — corrections received, validated approaches
+- \`references/<topic>.md\` — pointers to external systems (Linear, Slack, dashboards)
+
+## Entry shape
+
+Lead with the rule or fact in one line, then:
+
+- **Why:** the reason it matters (often a past incident, deadline, or stated preference)
+- **How to apply:** when this should change behavior in future sessions
+
+Knowing *why* lets future agents handle edge cases instead of mechanically following the rule.
+
+## Privacy
+
+Don't persist employer names, work emails, or any identifier that could leak day-job context unless the user has explicitly said it's safe. When in doubt, abstract ("a tech company") or omit.
+`;
+
+async function bootstrapUsageDoc(token: string, apiBase: string): Promise<void> {
+  const url = `${apiBase}/api/v1/memories/${USAGE_DOC_PATH}`;
+  try {
+    const head = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (head.status === 200) return; // user already has it; don't clobber edits
+    if (head.status !== 404) {
+      console.warn(`  (skipped seeding ${USAGE_DOC_PATH}: HTTP ${head.status})`);
+      return;
+    }
+    const res = await fetch(`${apiBase}/api/v1/memories`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ path: USAGE_DOC_PATH, content: USAGE_DOC }),
+    });
+    if (res.ok) {
+      console.log(`✓ Seeded ${USAGE_DOC_PATH} (visible on first \`ls /\`)`);
+    } else {
+      console.warn(`  (skipped seeding ${USAGE_DOC_PATH}: HTTP ${res.status})`);
+    }
+  } catch (err) {
+    console.warn(
+      `  (skipped seeding ${USAGE_DOC_PATH}: ${(err as Error).message})`,
+    );
+  }
 }
 
 function parseTool(args: string[]): Tool {

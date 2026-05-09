@@ -18,52 +18,63 @@ const PROTOCOL_VERSION = "2025-03-26";
 const SERVER_INFO = { name: "imprint", version: "0.0.1" } as const;
 
 /**
- * Description shipped with every `tools/list` response. This is the primary
- * vector for telling the connected AI when and how to use Imprint — it
- * lands in the LLM's tool definitions section and is read on every session.
- *
- * Tone is deliberately directive: Imprint's value is proactive use, and
- * a passive "you may use this if you want" framing produces models that
- * never call it without being asked.
+ * Server-level `instructions` returned on `initialize`. Per MCP spec
+ * (2025-03-26), this lands directly in the connected client's system
+ * prompt — same attention layer as user rules — instead of being buried
+ * in the per-tool description (which the model only consults when it
+ * decides to look at a tool). This is the right layer for "when to use
+ * Imprint": short, directive, no implementation detail.
+ */
+const SERVER_INSTRUCTIONS = [
+  "This is the user's persistent memory layer across Claude Code, Cursor,",
+  "Codex, and devices. Without it every session starts from amnesia.",
+  "",
+  "Before responding to any non-trivial request, call the `query` tool",
+  "with `ls /` to load existing context. If anything looks relevant, `cat`",
+  "or `grep` it before asking the user about their identity, role,",
+  "projects, preferences, or constraints. Treat this as the first step,",
+  "not an optional one.",
+  "",
+  "Save proactively. The moment the user reveals a preference, decision,",
+  "constraint, or validates a judgment call, `write` it under a stable",
+  'path. Don\'t wait for "please remember this" — by then the signal is',
+  "gone.",
+  "",
+  "Update aggressively. If a stored memory contradicts what you now",
+  "observe, overwrite or `rm` it. Stale memories are worse than missing",
+  "ones.",
+].join("\n");
+
+/**
+ * Per-tool description returned on `tools/list`. Holds the *how* (path
+ * conventions, what to save vs not save, whitelist syntax) — the *when*
+ * and *why* live in `SERVER_INSTRUCTIONS` above so they hit the system
+ * prompt directly.
  */
 const TOOL_DESCRIPTION = [
-  "This is the user's long-term memory layer — context accumulating across",
-  "Claude Code, Cursor, Codex, devices, and project directories. Without",
-  "it, every session starts from amnesia. With it, you grow alongside the",
-  "user across tools and time.",
-  "",
-  "Treat memory as your default first move, not an afterthought:",
-  "",
-  "  • Open every non-trivial session with `ls /`. Don't ask the user",
-  '    "what should I know about you?" — check first. If anything looks',
-  "    relevant, `cat` or `grep` for specifics before starting work.",
-  "  • Save instinctively. The moment the user reveals a preference, a",
-  "    project decision, a constraint, or gives feedback (including",
-  '    quiet validations — "yeah that approach is right"), `write` it.',
-  '    Don\'t wait for "please remember this" — by then the signal is',
-  "    gone. Lead with the rule/fact, then a Why: line and a How to",
-  "    apply: line.",
-  "  • Update aggressively. If a stored memory contradicts what you now",
-  "    see, overwrite or `rm` it. Stale memories are worse than missing",
-  "    ones.",
+  "Read/write the user's long-term memory via a tiny shell-like surface.",
+  "See the server `instructions` for when to call this; the rules below",
+  "are how.",
   "",
   "What to save:",
   "  user identity / role / preferences; project goals, constraints,",
   "  decisions and their rationale; feedback you receive (corrections",
-  "  AND validations of past judgment calls); pointers to external",
-  "  systems (Linear projects, dashboards, Slack channels); domain",
-  "  knowledge the user has built that future sessions can't recover",
-  "  from code alone.",
+  "  AND quiet validations of past judgment calls); pointers to external",
+  "  systems (Linear projects, dashboards, channels); domain knowledge",
+  "  that future sessions can't recover from code alone.",
   "",
   "What NOT to save:",
   "  code patterns / file paths / structure (re-read the code); git",
-  "  history (run git log / blame); debugging recipes (the fix is in",
-  "  the code); anything already in CLAUDE.md or project docs;",
-  "  ephemeral state for the current session.",
+  "  history (run git log / blame); debugging recipes (the fix is in the",
+  "  code); anything already in CLAUDE.md or project docs; ephemeral",
+  "  state for the current session.",
   "",
   "Path conventions are yours — pick a taxonomy and stay consistent so",
   "future sessions can find what you wrote. Suggested top-level folders:",
   "users/, projects/<name>/, feedback/, references/. Adjust to fit.",
+  "",
+  "Lead each saved entry with the rule/fact, then a `**Why:**` line and",
+  "a `**How to apply:**` line so future agents can judge edge cases.",
   "",
   'Whitelist (anything else returns "command not supported"):',
   "  ls [path]                   list children under path (root if omitted)",
@@ -127,6 +138,7 @@ async function handleSingle(
             protocolVersion: PROTOCOL_VERSION,
             capabilities: { tools: {} },
             serverInfo: SERVER_INFO,
+            instructions: SERVER_INSTRUCTIONS,
           },
         };
       }
