@@ -38,3 +38,7 @@ Push to `main` → Cloudflare auto-deploys (Workers + Pages). Don't run `wrangle
 - Prefer editing existing files to adding new ones.
 - Don't add framework abstractions (DI containers, generic repositories, etc.) until there are at least three concrete callers.
 - When the product docs and the code disagree, fix one of them in the same PR.
+
+## Internal notes (gitignored)
+
+`docs/internal/` is gitignored and holds per-session scaffold notes / decision logs / "where we left off" summaries. **Read it first when picking the project up after a gap** — the most recent file there describes what state the repo is in and what's next. Add a new dated file at the end of any non-trivial session.

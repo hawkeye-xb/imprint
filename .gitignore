@@ -42,3 +42,7 @@ coverage/
 .cache/
 .turbo/
 tmp/
+
+# internal session notes / dev logs — Claude's working memory between
+# sessions. Not part of the open-source repo.
+docs/internal/
