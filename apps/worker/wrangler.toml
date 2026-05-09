@@ -29,5 +29,8 @@ migrations_dir = "migrations"
 [vars]
 # Used to construct CLAUDE.md MCP config snippet shown in the dashboard.
 PUBLIC_MCP_URL = "https://imprint-api.hawkeye-xb.com/mcp"
-# Allowed CORS origin for the dashboard. Comma-separated for multi-origin (e.g. local + prod).
-DASHBOARD_ORIGIN = "https://imprint.hawkeye-xb.com"
+# Allowed CORS origins for the dashboard. Comma-separated; the worker
+# echoes back the request origin only if it matches one of these. Both
+# the prod custom domain and Cloudflare's pages.dev preview URL are
+# allowed so we don't lose the preview-URL escape hatch.
+DASHBOARD_ORIGIN = "https://imprint.hawkeye-xb.com,https://imprint-dashboard.pages.dev"

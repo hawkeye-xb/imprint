@@ -9,9 +9,19 @@ import { createApiRoutes } from "./api/routes.js";
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
 app.use("*", async (c, next) => {
-  const origin = c.env.DASHBOARD_ORIGIN ?? "*";
+  // DASHBOARD_ORIGIN may be a single origin or a comma-separated allowlist
+  // (e.g. "https://imprint.hawkeye-xb.com,https://imprint-dashboard.pages.dev")
+  // so the prod custom domain and CF's preview URL can both reach the API.
+  const raw = c.env.DASHBOARD_ORIGIN ?? "";
+  const allowed = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const handler = cors({
-    origin,
+    origin: (reqOrigin) => {
+      if (allowed.length === 0) return reqOrigin ?? "*";
+      return allowed.includes(reqOrigin) ? reqOrigin : null;
+    },
     allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Authorization", "Content-Type", "Mcp-Session-Id"],
     maxAge: 600,
