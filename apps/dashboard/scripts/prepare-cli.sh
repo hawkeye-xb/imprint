@@ -18,15 +18,17 @@ pnpm --filter @imprint/cli build
 
 echo "→ Packing tarball"
 mkdir -p "$OUT_DIR"
-# Wipe any prior versioned tarballs so the dir doesn't accumulate cruft.
-rm -f "$OUT_DIR"/imprint-cli-*.tgz "$OUT_DIR"/latest.tgz
+# Wipe any prior tarballs so the dir doesn't accumulate cruft.
+rm -f "$OUT_DIR"/*-imprint-cli-*.tgz "$OUT_DIR"/imprint-cli-*.tgz "$OUT_DIR"/latest.tgz
 
 pushd "$CLI_DIR" >/dev/null
 pnpm pack --pack-destination "$OUT_DIR" >/dev/null
 popd >/dev/null
 
-# pnpm pack names it `imprint-cli-<version>.tgz` (scope+name flattened).
-TARBALL=$(ls "$OUT_DIR"/imprint-cli-*.tgz | head -n1)
+# pnpm pack flattens scope+name into the filename, e.g.
+# `hawkeye-xb.com-imprint-cli-<ver>.tgz` for `@hawkeye-xb.com/imprint-cli`.
+# Match anything ending with imprint-cli-<ver>.tgz to be scope-agnostic.
+TARBALL=$(ls "$OUT_DIR"/*imprint-cli-*.tgz 2>/dev/null | head -n1)
 if [[ -z "$TARBALL" ]]; then
   echo "✗ pack produced no tarball" >&2
   exit 1

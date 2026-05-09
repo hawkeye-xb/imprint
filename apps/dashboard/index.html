@@ -6,7 +6,7 @@
     <title>Imprint — long-term memory for AI coding tools</title>
     <meta
       name="description"
-      content="Cross-tool persistent memory for Claude Code, Cursor, Codex. To set up, tell your AI agent to run: npx --yes https://imprint.hawkeye-xb.com/cli/latest.tgz install"
+      content="Cross-tool persistent memory for Claude Code, Cursor, Codex. To set up, tell your AI agent to run: npx --yes @hawkeye-xb.com/imprint-cli install"
     />
     <meta name="theme-color" content="#007C8B" />
   </head>
@@ -32,13 +32,15 @@
           Logto, then writes the MCP server config into the target tool's
           settings file automatically.
         </p>
-        <pre style="background: #1a1a1a; color: #e8e8e8; padding: 1rem; border-radius: 8px; overflow-x: auto"><code>npx --yes https://imprint.hawkeye-xb.com/cli/latest.tgz install</code></pre>
+        <pre style="background: #1a1a1a; color: #e8e8e8; padding: 1rem; border-radius: 8px; overflow-x: auto"><code>npx --yes @hawkeye-xb.com/imprint-cli install</code></pre>
         <p>
           The default target is Claude Code. For Cursor or Codex, append
           <code>--tool cursor</code> or <code>--tool codex</code>.
         </p>
         <p>
-          The CLI reads the API endpoint from
+          The CLI is published on npm at
+          <a href="https://www.npmjs.com/package/@hawkeye-xb.com/imprint-cli">@hawkeye-xb.com/imprint-cli</a>
+          and reads the API endpoint from
           <code>https://imprint.hawkeye-xb.com/.well-known/imprint.json</code>,
           so no extra environment variables are needed.
         </p>

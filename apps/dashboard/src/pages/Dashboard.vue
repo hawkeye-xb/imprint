@@ -21,8 +21,8 @@ const creating = ref(false);
 const apiBase = import.meta.env.VITE_API_BASE;
 const mcpUrl = computed(() => `${apiBase}/mcp`);
 
-// CLI tarball lives on this same dashboard origin (Pages serves /cli/latest.tgz).
-const cliUrl = `${window.location.origin}/cli/latest.tgz`;
+// CLI is published on npm; npx pulls latest each time.
+const NPM_PKG = "@hawkeye-xb.com/imprint-cli";
 type Tool = "claude-code" | "cursor" | "codex";
 const toolLabels: Record<Tool, string> = {
   "claude-code": "Claude Code",
@@ -36,7 +36,7 @@ const toolPaths: Record<Tool, string> = {
 };
 const selectedTool = ref<Tool>("claude-code");
 const installCmd = computed(
-  () => `npx --yes ${cliUrl} install --tool ${selectedTool.value}`,
+  () => `npx --yes ${NPM_PKG} install --tool ${selectedTool.value}`,
 );
 const targetPath = computed(() => toolPaths[selectedTool.value]);
 

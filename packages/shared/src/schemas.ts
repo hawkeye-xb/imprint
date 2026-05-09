@@ -1,13 +1,18 @@
 import { z } from "zod";
 
-/** Memory paths: `dev/xisper`, `life/health/sleep`, etc. */
+/**
+ * Memory paths: `users/preferences.md`, `projects/foo/decisions.md`,
+ * `dev/notes`, etc. Must start and end with alphanumeric, allow `.` for
+ * file extensions and `_-/` as separators in between, and reject `..` to
+ * keep them from looking like relative-path traversal.
+ */
 export const pathSchema = z
   .string()
   .min(1, "path required")
   .max(256, "path too long")
   .regex(
-    /^[a-zA-Z0-9][a-zA-Z0-9_\-\/]*[a-zA-Z0-9_\-]$|^[a-zA-Z0-9]$/,
-    "path must be alphanumeric with /, -, _ separators",
+    /^[a-zA-Z0-9][a-zA-Z0-9_\-\/.]*[a-zA-Z0-9_\-]$|^[a-zA-Z0-9]$/,
+    "path must be alphanumeric with /, -, _, . separators",
   )
   .refine((p) => !p.includes("//"), "path must not contain //")
   .refine((p) => !p.startsWith("/"), "path must not start with /")

@@ -1,21 +1,44 @@
 {
-  "name": "@imprint/cli",
-  "version": "0.0.1",
-  "private": true,
+  "name": "@hawkeye-xb.com/imprint-cli",
+  "version": "0.1.1",
   "type": "module",
-  "description": "Imprint CLI — login + install MCP server config for AI coding tools.",
+  "description": "Imprint CLI — long-term memory for AI coding tools (Claude Code, Cursor, Codex). Installs the imprint MCP server into your tool's settings file via a browser OAuth flow.",
   "license": "Elastic-2.0",
+  "homepage": "https://imprint.hawkeye-xb.com",
+  "bugs": {
+    "url": "https://imprint.hawkeye-xb.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hawkeye-xb/imprint.git",
+    "directory": "apps/cli"
+  },
+  "keywords": [
+    "imprint",
+    "mcp",
+    "memory",
+    "ai",
+    "claude-code",
+    "cursor",
+    "codex"
+  ],
   "bin": {
-    "imprint": "./dist/cli.js"
+    "imprint": "./dist/cli.js",
+    "imprint-cli": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/cli.js"
+    "start": "node dist/cli.js",
+    "prepublishOnly": "pnpm build"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
