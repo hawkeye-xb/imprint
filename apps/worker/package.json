@@ -1,0 +1,30 @@
+{
+  "name": "@imprint/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "echo 'Deploys are triggered by Cloudflare via Git, not from local. See docs/tech/deploy.md.' && exit 1",
+    "build": "wrangler deploy --dry-run --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply imprint --local",
+    "db:migrate:remote": "wrangler d1 migrations apply imprint --remote",
+    "db:console:local": "wrangler d1 execute imprint --local --command",
+    "db:console:remote": "wrangler d1 execute imprint --remote --command",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@imprint/shared": "workspace:*",
+    "hono": "^4.6.14",
+    "jose": "^5.9.6",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "wrangler": "^4.0.0"
+  }
+}

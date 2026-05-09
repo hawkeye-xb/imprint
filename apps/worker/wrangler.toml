@@ -1,0 +1,33 @@
+# Cloudflare Worker configuration for Imprint.
+#
+# IMPORTANT: This file MUST NOT contain secrets. Set sensitive values
+# (LOGTO_*, TOKEN_HASH_PEPPER, etc.) via Cloudflare Dashboard
+# (Workers → Settings → Variables and Secrets) or `wrangler secret put`.
+# Local development uses .dev.vars (gitignored).
+
+name = "imprint-worker"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Observability — sample logs at 100% during MVP, dial down later.
+[observability]
+enabled = true
+
+# D1 binding. The database_id is filled in after running:
+#   wrangler d1 create imprint
+# in the Cloudflare account that owns the production database.
+# Do NOT commit a real database_id from someone else's account.
+[[d1_databases]]
+binding = "DB"
+database_name = "imprint"
+database_id = "PLACEHOLDER_REPLACE_AFTER_D1_CREATE"
+migrations_dir = "migrations"
+
+# Public-facing variables (non-secret). Real values are set in Cloudflare
+# Dashboard per environment.
+[vars]
+# Used to construct CLAUDE.md MCP config snippet shown in the dashboard.
+PUBLIC_MCP_URL = "https://api.imprint.hawkeye-xb.com/mcp"
+# Allowed CORS origin for the dashboard.
+DASHBOARD_ORIGIN = "https://imprint.hawkeye-xb.com"
