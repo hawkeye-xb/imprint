@@ -1,5 +1,5 @@
 {
-  "api_base": "https://imprint-worker.lizhaowen0722.workers.dev",
+  "api_base": "https://imprint-api.hawkeye-xb.com",
   "dashboard_url": "https://imprint.hawkeye-xb.com",
   "version": "0.0.1"
 }
