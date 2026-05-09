@@ -23,7 +23,23 @@ const mcpUrl = computed(() => `${apiBase}/mcp`);
 
 // CLI tarball lives on this same dashboard origin (Pages serves /cli/latest.tgz).
 const cliUrl = `${window.location.origin}/cli/latest.tgz`;
-const installCmd = computed(() => `npx --yes ${cliUrl} install`);
+type Tool = "claude-code" | "cursor" | "codex";
+const toolLabels: Record<Tool, string> = {
+  "claude-code": "Claude Code",
+  cursor: "Cursor",
+  codex: "Codex",
+};
+const toolPaths: Record<Tool, string> = {
+  "claude-code": "~/.claude/settings.json",
+  cursor: "~/.cursor/mcp.json",
+  codex: "~/.codex/config.toml",
+};
+const selectedTool = ref<Tool>("claude-code");
+const installCmd = computed(
+  () => `npx --yes ${cliUrl} install --tool ${selectedTool.value}`,
+);
+const targetPath = computed(() => toolPaths[selectedTool.value]);
+
 const mcpConfig = computed(() => `{
   "mcpServers": {
     "imprint": {
@@ -150,8 +166,19 @@ onMounted(async () => {
     <h3>One-liner install</h3>
     <p>
       Tell your AI agent (or paste into a terminal) — opens a browser to authorize,
-      then writes the MCP config into <code>~/.claude/settings.json</code> automatically:
+      then writes the MCP config into <code>{{ targetPath }}</code> automatically.
     </p>
+    <div class="tool-tabs">
+      <button
+        v-for="(label, key) in toolLabels"
+        :key="key"
+        class="tool-tab"
+        :class="{ active: selectedTool === key }"
+        @click="selectedTool = key as Tool"
+      >
+        {{ label }}
+      </button>
+    </div>
     <pre>{{ installCmd }}</pre>
     <button class="secondary" @click="copy(installCmd)">Copy</button>
   </div>
@@ -189,5 +216,29 @@ onMounted(async () => {
 .tokens th {
   color: var(--text-muted);
   font-weight: 500;
+}
+.tool-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.tool-tab {
+  background: white;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.tool-tab.active {
+  background: var(--brand);
+  color: white;
+  border-color: var(--brand);
+}
+.tool-tab:hover {
+  background: var(--bg);
+}
+.tool-tab.active:hover {
+  background: var(--brand-dark);
 }
 </style>

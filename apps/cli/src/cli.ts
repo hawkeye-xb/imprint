@@ -7,7 +7,7 @@ Usage:
   imprint                       Log in (alias for "imprint login").
   imprint login                 Authenticate via browser; saves token to ~/.imprint/credentials.json.
   imprint install [--tool ID]   Log in (if needed) and write MCP config for the target tool.
-                                Supported tools: claude-code (default).
+                                Tools: claude-code (default), cursor, codex.
   imprint logout                Forget the saved token.
   imprint whoami                Print where the credentials are stored.
 
