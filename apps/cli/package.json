@@ -1,6 +1,6 @@
 {
   "name": "@hawkeye-xb.com/imprint-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Imprint CLI — long-term memory for AI coding tools (Claude Code, Cursor, Codex). Installs the imprint MCP server into your tool's settings file via a browser OAuth flow.",
   "license": "Elastic-2.0",

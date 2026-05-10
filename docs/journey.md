@@ -289,7 +289,9 @@ async function bootstrapUsageDoc(token, apiBase) {
 
 - [ ] CF Workers Builds 接 GitHub，push to main 自动部署（**当前 CLAUDE.md 写的"auto-deploy"是 aspiration，实际还是 `wrangler deploy` 手发**）
 - [ ] vitest 单测，**重点覆盖 `packages/shared/src/query.ts` 白名单解析**——这是安全边界
-- [ ] **修复 CLI install 写入路径**：当前 `installClaudeCode` 写到 `~/.claude/settings.json`，但 Claude Code 实际从 `~/.claude.json`（user scope）或项目根 `.mcp.json` 读 MCP 配置——`settings.json` 里的 `mcpServers` 字段是无效的。修法：调用 `claude mcp add --scope user` 或直接写 `~/.claude.json`
+- [x] **修复 CLI install 写入路径**（2026-05-10）：`installClaudeCode` 改为写 `~/.claude.json`（user scope），因为 `~/.claude/settings.json` 的 `mcpServers` 字段 Claude Code 不读。同时加了 scope 说明，让用户知道 imprint 是全局可用的。
+- [x] **项目根添加 `.mcp.json`**（2026-05-10）：用 `${IMPRINT_API_KEY}` 环境变量引用 API key 后提交仓库。开发者 clone 后设环境变量，Claude Code 打开项目自动提示 approve——这是最好的 dogfooding。详见 `CLAUDE.md`。
+- [x] **修正 CLAUDE.md 部署描述**（2026-05-10）：不再写"push to main 自动部署"（实际还是手动 `wrangler deploy`），改为准确描述当前流程并注明 CI/CD 未接入。
 - [ ] **`instructions` 措辞补强**：当前对纯任务级请求（"写个新工具，先对齐风格"）触发不到——agent 选择直接问用户当前任务偏好。把"写代码 / 设计模块 / 询问编码偏好前"也明确纳入触发条件；或退路是 host-level always-apply rule（opt-in 写 `~/.claude/CLAUDE.md` / `~/.cursor/rules/imprint.mdc`）
 - [ ] Codex CLI 如果 HTTP MCP transport 不稳，加一个 stdio bridge 子命令（`imprint mcp-stdio` 把 stdin/stdout 桥接到 prod HTTP /mcp）
 - [ ] 多工具支持：Windsurf、Continue（VS Code 插件）等
@@ -297,6 +299,12 @@ async function bootstrapUsageDoc(token, apiBase) {
 - [ ] 真开源准备：scope 改成 `@imprint/cli` 或类似无个人前缀；README / CONTRIBUTING / 贡献门槛
 - [ ] Rate limiting：每个 token 每分钟 N 次（避免一个失控 agent 把记忆刷爆）
 - [ ] CLI auto-detect 模式：`imprint install` 不带 `--tool` 时自动扫 `~/.claude` `~/.cursor` `~/.codex` 目录，全部已存在的工具批量装
+
+### 2026-05-10 踩坑记录
+
+**MCP scope 混淆**：`claude mcp add` 默认 `--scope local`（仅当前目录生效）。用户从其他目录开新终端，imprint 就消失了。Imprint 的产品定位是"跨项目、跨目录"，CLI install 应默认写 user scope（`~/.claude.json` 顶层），已在本次修复中落实。
+
+**settings.json vs .claude.json**：`~/.claude/settings.json` 的 `mcpServers` 是 Claude Desktop 格式，Claude Code 完全不读。Imprint CLI 之前一直写错地方——这就是为什么作者自己的 imprint MCP 从来没生效过的根因。
 
 ---
 
@@ -310,5 +318,5 @@ async function bootstrapUsageDoc(token, apiBase) {
 
 ---
 
-最后更新：2026-05-09  
-状态：MVP 在 prod 跑通；自己 + 朋友可用；未开源
+最后更新：2026-05-10
+状态：MVP 在 prod 跑通；自己 + 朋友可用；未开源；CLI install 路径已修复 + .mcp.json dogfooding 已落地

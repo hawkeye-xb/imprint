@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "imprint": {
+      "type": "http",
+      "url": "https://imprint-api.hawkeye-xb.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${IMPRINT_API_KEY}"
+      }
+    }
+  }
+}

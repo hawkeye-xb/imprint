@@ -153,13 +153,17 @@ async function mergeJsonMcpServer(
 }
 
 async function installClaudeCode(token: string, apiBase: string): Promise<void> {
-  const settingsPath = path.join(os.homedir(), ".claude", "settings.json");
-  await mergeJsonMcpServer(settingsPath, "imprint", {
+  // Claude Code reads MCP config from ~/.claude.json (user scope), not
+  // ~/.claude/settings.json (which is Claude Desktop format and ignored).
+  // See https://code.claude.com/docs/en/mcp#configure-mcp-servers
+  const configPath = path.join(os.homedir(), ".claude.json");
+  await mergeJsonMcpServer(configPath, "imprint", {
     type: "http",
     url: `${apiBase}/mcp`,
     headers: { Authorization: `Bearer ${token}` },
   });
-  console.log(`✓ Claude Code: wrote mcpServers.imprint to ${settingsPath}`);
+  console.log(`✓ Claude Code: wrote mcpServers.imprint to ${configPath}`);
+  console.log(`  This is user-scoped — imprint will be available from any directory.`);
   console.log(`  Restart Claude Code to pick up the new server.`);
 }
 

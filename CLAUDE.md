@@ -25,7 +25,9 @@ Read [`docs/product/PRD.md`](docs/product/PRD.md) and [`docs/tech/architecture.m
 
 ## Deploy
 
-Push to `main` → Cloudflare auto-deploys (Workers + Pages). Don't run `wrangler deploy` from a developer machine; CI is the source of truth.
+Currently manual: `wrangler deploy` from `apps/worker` and `wrangler pages deploy` from `apps/dashboard`. See [`docs/tech/deploy.md`](docs/tech/deploy.md) for the full SOP.
+
+CI/CD (Cloudflare Workers Builds on push to `main`) is planned but not yet connected. Until then, the developer who pushes changes is responsible for deploying.
 
 ## Security boundaries
 
