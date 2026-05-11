@@ -1,15 +1,23 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
-import { readCredentials, resolveApiBase } from "./config.js";
+import { readCredentials, resolveApiBase, type Credentials } from "./config.js";
 import { login } from "./login.js";
+import { CODEX_MARK_BEGIN, CODEX_MARK_END } from "./codex-markers.js";
 
-type Tool = "claude-code" | "cursor" | "codex";
-const SUPPORTED: Tool[] = ["claude-code", "cursor", "codex"];
+export type Tool = "claude-code" | "cursor" | "codex";
+export const SUPPORTED_TOOLS: Tool[] = ["claude-code", "cursor", "codex"];
 
 export async function install(args: string[]): Promise<void> {
   const tool = parseTool(args);
+  const creds = await ensureLoggedIn();
+  const apiBase = await resolveApiBase();
+  await installToolByName(tool, creds.token, apiBase);
+  await bootstrapUsageDoc(creds.token, apiBase);
+  await printIdentity(creds.token, apiBase);
+}
 
+export async function ensureLoggedIn(): Promise<Credentials> {
   let creds = await readCredentials();
   if (!creds) {
     console.log("No credentials found — running login first.\n");
@@ -17,24 +25,26 @@ export async function install(args: string[]): Promise<void> {
     creds = await readCredentials();
     if (!creds) throw new Error("login completed but credentials still missing");
   }
+  return creds;
+}
 
-  const apiBase = await resolveApiBase();
-
+export async function installToolByName(
+  tool: Tool,
+  token: string,
+  apiBase: string,
+): Promise<void> {
   switch (tool) {
     case "claude-code":
-      await installClaudeCode(creds.token, apiBase);
+      await installClaudeCode(token, apiBase);
       await migrateLegacyClaudeSettings();
       break;
     case "cursor":
-      await installCursor(creds.token, apiBase);
+      await installCursor(token, apiBase);
       break;
     case "codex":
-      await installCodex(creds.token, apiBase);
+      await installCodex(token, apiBase);
       break;
   }
-
-  await bootstrapUsageDoc(creds.token, apiBase);
-  await printIdentity(creds.token, apiBase);
 }
 
 /**
@@ -43,7 +53,7 @@ export async function install(args: string[]): Promise<void> {
  * memories landed under the wrong identity. Non-fatal: any failure here
  * silently downgrades to no-op — install itself already succeeded.
  */
-async function printIdentity(token: string, apiBase: string): Promise<void> {
+export async function printIdentity(token: string, apiBase: string): Promise<void> {
   try {
     const res = await fetch(`${apiBase}/api/v1/whoami`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -139,7 +149,7 @@ Knowing *why* lets future agents handle edge cases instead of mechanically follo
 Don't persist employer names, work emails, or any identifier that could leak day-job context unless the user has explicitly said it's safe. When in doubt, abstract ("a tech company") or omit.
 `;
 
-async function bootstrapUsageDoc(token: string, apiBase: string): Promise<void> {
+export async function bootstrapUsageDoc(token: string, apiBase: string): Promise<void> {
   const url = `${apiBase}/api/v1/memories/${USAGE_DOC_PATH}`;
   try {
     const head = await fetch(url, {
@@ -170,14 +180,14 @@ async function bootstrapUsageDoc(token: string, apiBase: string): Promise<void> 
   }
 }
 
-function parseTool(args: string[]): Tool {
+export function parseTool(args: string[]): Tool {
   const idx = args.indexOf("--tool");
   if (idx >= 0) {
     const v = args[idx + 1];
     if (!v) throw new Error("--tool requires a value");
-    if (!SUPPORTED.includes(v as Tool)) {
+    if (!SUPPORTED_TOOLS.includes(v as Tool)) {
       throw new Error(
-        `unsupported tool: ${v}. Supported: ${SUPPORTED.join(", ")}`,
+        `unsupported tool: ${v}. Supported: ${SUPPORTED_TOOLS.join(", ")}`,
       );
     }
     return v as Tool;
@@ -241,10 +251,6 @@ async function installCursor(token: string, apiBase: string): Promise<void> {
   console.log(`✓ Cursor: wrote mcpServers.imprint to ${settingsPath}`);
   console.log(`  Reload Cursor (or its MCP server list in Settings) to pick it up.`);
 }
-
-const CODEX_MARK_BEGIN =
-  "# === imprint:begin (managed — do not edit between markers) ===";
-const CODEX_MARK_END = "# === imprint:end ===";
 
 async function installCodex(token: string, apiBase: string): Promise<void> {
   const configPath = path.join(os.homedir(), ".codex", "config.toml");
