@@ -47,11 +47,21 @@ const SUCCESS_HTML = `<!doctype html>
           border: 1px solid #e5e7eb; text-align: center; }
   h1 { color: #007c8b; margin: 0 0 0.5rem; }
   p { color: #666; margin: 0; }
+  .hint { font-size: 0.85rem; color: #999; margin-top: 0.75rem; }
 </style>
-<script>history.replaceState({}, "", "/")</script></head>
+<script>
+  history.replaceState({}, "", "/");
+  // Try to auto-close. Most browsers block window.close() on user-
+  // opened tabs, but the call is harmless when it fails and saves
+  // a click when it succeeds (Safari, scripted Firefox, etc.).
+  setTimeout(() => {
+    try { window.close(); } catch (_) {}
+  }, 600);
+</script></head>
 <body><div class="card">
   <h1>✓ Authorized</h1>
-  <p>You can close this tab. Return to your terminal.</p>
+  <p>Return to your terminal.</p>
+  <p class="hint">This tab should close automatically; if it doesn't, you can close it.</p>
 </div></body></html>`;
 
 const ERROR_HTML = (msg: string) => `<!doctype html>

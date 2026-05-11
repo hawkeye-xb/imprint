@@ -101,6 +101,11 @@ function waitForCallback(port: number, expectedState: string): Promise<string> {
     function finish(err: Error | null, token?: string) {
       clearTimeout(timeout);
       server.close();
+      // `close()` alone is graceful — it waits for keep-alive sockets
+      // to idle out, which can hang the CLI for seconds after the
+      // browser already sent the callback. Force-close everything
+      // (Node 18.2+).
+      server.closeAllConnections();
       if (err) reject(err);
       else if (token) resolve(token);
     }
