@@ -15,6 +15,11 @@ apps/dashboard/public/cli/*.tgz
 .env
 .env.*
 !.env.example
+# Production VITE_* values for the dashboard are PUBLIC (browser-visible
+# anyway) and are checked in so manual `pnpm build` from any clone
+# doesn't accidentally bake dev defaults into prod. Real secrets go
+# into Cloudflare env vars, never here.
+!apps/dashboard/.env.production
 .dev.vars
 .dev.vars.*
 !.dev.vars.example

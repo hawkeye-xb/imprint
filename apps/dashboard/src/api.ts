@@ -3,6 +3,21 @@ import type { Token, TokenWithSecret } from "@imprint/shared";
 
 const apiBase = import.meta.env.VITE_API_BASE;
 
+// Loud-fail guard: if a production build accidentally ships a dev API
+// base (e.g. `pnpm build` ran without `.env.production`), every fetch
+// would otherwise fail with the unhelpful "Failed to fetch". Detect
+// the mismatch at module load and throw with a clear remediation.
+if (typeof window !== "undefined") {
+  const hostIsLocal = /^(localhost|127\.|\[?::1)/i.test(window.location.hostname);
+  const baseIsLocal = /^(https?:\/\/)?(localhost|127\.|\[?::1)/i.test(apiBase ?? "");
+  if (!hostIsLocal && baseIsLocal) {
+    throw new Error(
+      `Misconfigured dashboard build: VITE_API_BASE=${apiBase} but page is served from ${window.location.origin}. ` +
+        `Rebuild with apps/dashboard/.env.production present.`,
+    );
+  }
+}
+
 export interface ApiClient {
   listTokens(): Promise<Token[]>;
   createToken(name: string): Promise<TokenWithSecret>;

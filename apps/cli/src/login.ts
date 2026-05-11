@@ -9,7 +9,8 @@ const TOKEN_PREFIX = "imp_";
 export async function login(): Promise<string> {
   const port = await findFreePort();
   const state = crypto.randomBytes(16).toString("hex");
-  const name = `${process.env.USER ?? "user"}@${os.hostname()}`;
+  const user = process.env.USER || os.userInfo().username || "user";
+  const name = `${user}@${friendlyHostname()}`;
 
   const tokenPromise = waitForCallback(port, state);
 
@@ -27,6 +28,19 @@ export async function login(): Promise<string> {
   await writeCredentials(token, apiBase);
   console.log(`✓ Logged in. Token saved.`);
   return token;
+}
+
+/**
+ * macOS returns the literal string "bogon" from `os.hostname()` when
+ * reverse-DNS resolution of the machine's IP fails (RFC 6890 "bogus"
+ * addresses, common on home Wi-Fi). It's visually ugly in token names
+ * but harmless. Fall back to "local" and strip the trailing ".local"
+ * suffix mDNS sometimes appends.
+ */
+function friendlyHostname(): string {
+  const raw = os.hostname();
+  if (!raw || raw === "bogon" || raw.startsWith("bogon.")) return "local";
+  return raw.replace(/\.local$/, "");
 }
 
 function waitForCallback(port: number, expectedState: string): Promise<string> {
