@@ -23,6 +23,7 @@ export async function install(args: string[]): Promise<void> {
   switch (tool) {
     case "claude-code":
       await installClaudeCode(creds.token, apiBase);
+      await migrateLegacyClaudeSettings();
       break;
     case "cursor":
       await installCursor(creds.token, apiBase);
@@ -33,6 +34,69 @@ export async function install(args: string[]): Promise<void> {
   }
 
   await bootstrapUsageDoc(creds.token, apiBase);
+  await printIdentity(creds.token, apiBase);
+}
+
+/**
+ * Print the email the PAT is bound to, so the user can spot
+ * cross-account mistakes immediately instead of finding out later that
+ * memories landed under the wrong identity. Non-fatal: any failure here
+ * silently downgrades to no-op — install itself already succeeded.
+ */
+async function printIdentity(token: string, apiBase: string): Promise<void> {
+  try {
+    const res = await fetch(`${apiBase}/api/v1/whoami`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const body = (await res.json()) as { email?: string | null; userId?: string };
+    const label = body.email || body.userId || "(unknown account)";
+    console.log(`\n✓ Authorized as: ${label}`);
+    if (!body.email) {
+      console.log(
+        `  (no email on file — if this is the wrong account, re-run` +
+          ` 'imprint install' and use "Switch Account" on the confirmation page.)`,
+      );
+    }
+  } catch {
+    /* whoami is informational — never fail install on it */
+  }
+}
+
+/**
+ * Older CLI versions (≤0.2.0) wrote the MCP config to
+ * `~/.claude/settings.json`, which is the Claude *Desktop* format —
+ * Claude Code never reads `mcpServers` from there. Clean it up so users
+ * don't end up with a dead duplicate entry pointing at a stale token.
+ */
+async function migrateLegacyClaudeSettings(): Promise<void> {
+  const legacyPath = path.join(os.homedir(), ".claude", "settings.json");
+  let raw: string;
+  try {
+    raw = await fs.readFile(legacyPath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    return; // any other read error: leave alone
+  }
+  if (raw.trim().length === 0) return;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return; // not JSON we recognise — don't touch
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return;
+
+  const obj = parsed as { mcpServers?: Record<string, unknown> };
+  if (!obj.mcpServers || typeof obj.mcpServers !== "object") return;
+  if (!("imprint" in obj.mcpServers)) return;
+
+  delete obj.mcpServers.imprint;
+  if (Object.keys(obj.mcpServers).length === 0) delete obj.mcpServers;
+
+  await fs.writeFile(legacyPath, JSON.stringify(obj, null, 2) + "\n");
+  console.log(`✓ Cleaned legacy mcpServers.imprint from ${legacyPath}`);
 }
 
 /**

@@ -11,9 +11,29 @@ const { isAuthenticated, isLoading, signIn, signOut, getIdTokenClaims } = useLog
 const route = useRoute();
 const api = useApi();
 
-const port = String(route.query.port ?? "");
-const state = String(route.query.state ?? "");
-const name = String(route.query.name ?? `CLI ${new Date().toISOString().slice(0, 10)}`);
+// Hydrate from URL first, then from sessionStorage. The sessionStorage
+// path matters when we come back from a Logto *logout* (Switch Account
+// flow) — Logto strips query params from post-logout redirects unless
+// the exact URL with query is whitelisted, so we don't rely on that.
+const hydrated = (() => {
+  const fromUrl = {
+    port: String(route.query.port ?? ""),
+    state: String(route.query.state ?? ""),
+    name: String(route.query.name ?? ""),
+  };
+  if (fromUrl.port || fromUrl.state) return fromUrl;
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (raw) return JSON.parse(raw) as { port: string; state: string; name: string };
+  } catch {
+    /* fall through */
+  }
+  return fromUrl;
+})();
+
+const port = hydrated.port;
+const state = hydrated.state;
+const name = hydrated.name || `CLI ${new Date().toISOString().slice(0, 10)}`;
 
 const status = ref<
   "checking" | "needs-auth" | "confirm" | "minting" | "redirecting" | "error"
@@ -50,14 +70,14 @@ async function authorize() {
 }
 
 async function switchAccount() {
-  // Re-save CLI params — Callback.vue removes them from sessionStorage
-  // after the first OAuth round-trip, so we stash them again before
-  // signing out so the next login can route back here.
+  // Stash CLI params for the round-trip. We use a plain post-logout
+  // URL (no query) so Logto only needs `${origin}/cli-login` whitelisted —
+  // params come back via sessionStorage instead.
   sessionStorage.setItem(
     SESSION_KEY,
     JSON.stringify({ port, state, name }),
   );
-  const postLogoutUrl = `${window.location.origin}/cli-login?port=${encodeURIComponent(port)}&state=${encodeURIComponent(state)}&name=${encodeURIComponent(name)}`;
+  const postLogoutUrl = `${window.location.origin}/cli-login`;
   await signOut(postLogoutUrl);
 }
 
@@ -67,6 +87,9 @@ async function complete() {
     const tok = await api.createToken(name);
     status.value = "redirecting";
     const params = new URLSearchParams({ token: tok.secret, state });
+    // Localhost-only — browsers will only round-trip this to the CLI's
+    // local server on the same machine. External attackers cannot bind
+    // a port on the user's loopback.
     window.location.href = `http://localhost:${port}/callback?${params}`;
   } catch (e) {
     fail((e as Error).message);
@@ -76,10 +99,13 @@ async function complete() {
 function fail(msg: string) {
   errorMsg.value = msg;
   status.value = "error";
+  // Best-effort: tell the CLI it failed so it can exit cleanly instead
+  // of waiting for a 5-minute timeout.
   fetch(`http://localhost:${port}/callback?error=${encodeURIComponent(msg)}&state=${encodeURIComponent(state)}`).catch(() => {});
 }
 
 async function startAuth() {
+  // Stash the CLI continuation so /callback can route us back here after Logto.
   sessionStorage.setItem(
     SESSION_KEY,
     JSON.stringify({ port, state, name }),

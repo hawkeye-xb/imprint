@@ -28,7 +28,7 @@ import {
   upsertMemory,
 } from "../db/memories.js";
 import { isFtsAvailable } from "../mcp/fts.js";
-import { upsertUser } from "../db/users.js";
+import { findUserById, upsertUser } from "../db/users.js";
 
 export function createApiRoutes() {
   const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -73,6 +73,17 @@ export function createApiRoutes() {
     const id = c.req.param("id");
     const removed = await deleteToken(c.env.DB, auth.userId, id);
     return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+  });
+
+  // --- Whoami (PAT-authenticated; lets CLI confirm which account a token is bound to) ---
+  app.get("/whoami", requirePat, async (c) => {
+    const auth = c.get("auth");
+    const user = await findUserById(c.env.DB, auth.userId);
+    return c.json({
+      userId: auth.userId,
+      email: user?.email ?? null,
+      tokenId: auth.tokenId ?? null,
+    });
   });
 
   // --- Memories (PAT-authenticated, tool integrations) ---
