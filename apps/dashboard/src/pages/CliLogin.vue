@@ -92,7 +92,21 @@ async function complete() {
     // a port on the user's loopback.
     window.location.href = `http://localhost:${port}/callback?${params}`;
   } catch (e) {
-    fail((e as Error).message);
+    const msg = (e as Error).message;
+    // Stale id_token (`"exp" claim timestamp check failed`) means the
+    // Logto session client-side cache is expired. Re-run signIn — if
+    // Logto still has a valid SSO cookie this is silent; otherwise
+    // it'll prompt the user once. We come back to this page via
+    // sessionStorage and the confirm flow continues with a fresh JWT.
+    if (/jwt|"exp"|401|expired/i.test(msg)) {
+      sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({ port, state, name }),
+      );
+      await signIn(callbackUrl);
+      return;
+    }
+    fail(msg);
   }
 }
 
