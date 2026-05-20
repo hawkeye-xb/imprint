@@ -1,20 +1,81 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
+import { isMap, parseDocument } from "yaml";
 import { readCredentials, resolveApiBase, type Credentials } from "./config.js";
 import { login } from "./login.js";
 import { CODEX_MARK_BEGIN, CODEX_MARK_END } from "./codex-markers.js";
 
-export type Tool = "claude-code" | "cursor" | "codex";
-export const SUPPORTED_TOOLS: Tool[] = ["claude-code", "cursor", "codex"];
+export type Tool = "claude-code" | "cursor" | "codex" | "hermes";
+export const SUPPORTED_TOOLS: Tool[] = ["claude-code", "cursor", "codex", "hermes"];
 
 export async function install(args: string[]): Promise<void> {
-  const tool = parseTool(args);
+  const spec = parseTool(args);
   const creds = await ensureLoggedIn();
   const apiBase = await resolveApiBase();
-  await installToolByName(tool, creds.token, apiBase);
+
+  const tools: Tool[] = spec === "all" ? await detectPresentTools() : [spec];
+  if (tools.length === 0) {
+    console.log("No supported AI tools detected on this machine.");
+    console.log(
+      `Install one of (${SUPPORTED_TOOLS.join(", ")}) first, then re-run.`,
+    );
+    return;
+  }
+
+  for (const tool of tools) {
+    await installToolByName(tool, creds.token, apiBase);
+  }
+
   await bootstrapUsageDoc(creds.token, apiBase);
   await printIdentity(creds.token, apiBase);
+
+  if (tools.length > 1) {
+    console.log(
+      `\n✓ Installed imprint into ${tools.length} agents: ${tools.join(", ")}`,
+    );
+  }
+}
+
+/**
+ * Detect which supported AI agents are *present* on this machine — i.e.
+ * which ones the user already has installed independent of imprint. Used
+ * by `imprint install --tool all` so a single command sets up every
+ * agent the user actually has.
+ *
+ * Sibling but distinct from `detectInstalledTools()` in logout.ts which
+ * detects which agents *already have an imprint entry* (used by switch).
+ * This one detects which agents are *installable into*, even if imprint
+ * has never touched them.
+ */
+async function detectPresentTools(): Promise<Tool[]> {
+  const home = os.homedir();
+  // Each entry: tool name + paths that, if any exist, indicate the agent
+  // is installed on this machine. We never *create* these paths — only
+  // probe with fs.access — so we don't mis-detect by triggering side effects.
+  const checks: Array<[Tool, string[]]> = [
+    [
+      "claude-code",
+      [path.join(home, ".claude.json"), path.join(home, ".claude")],
+    ],
+    ["cursor", [path.join(home, ".cursor")]],
+    ["codex", [path.join(home, ".codex")]],
+    ["hermes", [path.join(home, ".hermes")]],
+  ];
+
+  const present: Tool[] = [];
+  for (const [tool, candidates] of checks) {
+    for (const candidate of candidates) {
+      try {
+        await fs.access(candidate);
+        present.push(tool);
+        break;
+      } catch {
+        /* not present at this candidate path — keep checking */
+      }
+    }
+  }
+  return present;
 }
 
 export async function ensureLoggedIn(): Promise<Credentials> {
@@ -43,6 +104,9 @@ export async function installToolByName(
       break;
     case "codex":
       await installCodex(token, apiBase);
+      break;
+    case "hermes":
+      await installHermes(token, apiBase);
       break;
   }
 }
@@ -180,14 +244,17 @@ export async function bootstrapUsageDoc(token: string, apiBase: string): Promise
   }
 }
 
-export function parseTool(args: string[]): Tool {
+export type ToolSpec = Tool | "all";
+
+export function parseTool(args: string[]): ToolSpec {
   const idx = args.indexOf("--tool");
   if (idx >= 0) {
     const v = args[idx + 1];
     if (!v) throw new Error("--tool requires a value");
+    if (v === "all") return "all";
     if (!SUPPORTED_TOOLS.includes(v as Tool)) {
       throw new Error(
-        `unsupported tool: ${v}. Supported: ${SUPPORTED_TOOLS.join(", ")}`,
+        `unsupported tool: ${v}. Supported: ${SUPPORTED_TOOLS.join(", ")}, all`,
       );
     }
     return v as Tool;
@@ -298,4 +365,60 @@ async function installCodex(token: string, apiBase: string): Promise<void> {
     `  Note: Codex's HTTP MCP transport support varies by version —` +
       ` if it doesn't appear, please report and we'll add a stdio bridge.`,
   );
+}
+
+/**
+ * YAML twin of `mergeJsonMcpServer`. Hermes uses snake_case `mcp_servers`.
+ *
+ * Uses the `yaml` package's Document API (not js-yaml's load/dump round
+ * trip) because the target — `~/.hermes/config.yaml` — is a large
+ * hand-maintained file with custom indentation, native unicode, and
+ * long multi-line strings. The Document API mutates in place: only the
+ * keys we touch get rewritten. With `lineWidth: 0` we avoid re-folding
+ * the user's strings at our preferred width; with `indentSeq: false`
+ * we preserve the un-indented sequence style Hermes ships with.
+ *
+ * Exported for unit tests; not intended as a public API.
+ */
+export async function mergeYamlMcpServer(
+  filePath: string,
+  serverName: string,
+  serverConfig: Record<string, unknown>,
+): Promise<void> {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+
+  let raw = "";
+  try {
+    raw = await fs.readFile(filePath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+
+  const doc = parseDocument(raw);
+  // An empty document parses with `contents === null`; setIn() will
+  // create the root map automatically. A populated document must be a
+  // map at the root — fail loudly on anything else (a YAML sequence
+  // or scalar would mean the user's file is structurally not the kind
+  // Hermes expects).
+  if (doc.contents !== null && !isMap(doc.contents)) {
+    throw new Error(`${filePath} is not a YAML object`);
+  }
+  doc.setIn(["mcp_servers", serverName], serverConfig);
+
+  await fs.writeFile(
+    filePath,
+    doc.toString({ lineWidth: 0, indentSeq: false }),
+  );
+}
+
+async function installHermes(token: string, apiBase: string): Promise<void> {
+  // Hermes reads MCP servers from ~/.hermes/config.yaml under snake_case
+  // `mcp_servers`. Verified empirically — see hermes-integration-plan.md.
+  const configPath = path.join(os.homedir(), ".hermes", "config.yaml");
+  await mergeYamlMcpServer(configPath, "imprint", {
+    url: `${apiBase}/mcp`,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  console.log(`✓ Hermes: wrote mcp_servers.imprint to ${configPath}`);
+  console.log(`  Restart Hermes to pick up the new server.`);
 }

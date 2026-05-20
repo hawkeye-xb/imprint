@@ -10,13 +10,15 @@ Usage:
   imprint                       Log in (alias for "imprint login").
   imprint login                 Authenticate via browser; saves token to ~/.imprint/credentials.json.
   imprint install [--tool ID]   Log in (if needed) and write MCP config for the target tool.
-                                Tools: claude-code (default), cursor, codex.
+                                Tools: claude-code (default), cursor, codex, hermes.
+                                Use --tool all to detect and install into every agent
+                                present on this machine in one shot.
   imprint switch                Switch the locally-bound account. Detects which tools you
                                 installed, clears all imprint configs and credentials, then
                                 walks you through fresh OAuth and re-installs the same tools
                                 under the new account.
   imprint logout                Remove credentials AND clean imprint entries out of
-                                Claude Code / Cursor / Codex config files.
+                                Claude Code / Cursor / Codex / Hermes config files.
   imprint whoami                Show which account the saved token belongs to.
                                 Use --path to print the credentials file location instead.
 

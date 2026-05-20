@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
+import { isMap, parseDocument } from "yaml";
 import { removeCredentials } from "./config.js";
 import { CODEX_MARK_BEGIN, CODEX_MARK_END } from "./codex-markers.js";
 import type { Tool } from "./install.js";
@@ -30,6 +31,10 @@ export async function logout(): Promise<void> {
     "Cursor (~/.cursor/mcp.json)",
   );
   await cleanupCodex(path.join(os.homedir(), ".codex", "config.toml"));
+  await cleanupYaml(
+    path.join(os.homedir(), ".hermes", "config.yaml"),
+    "Hermes (~/.hermes/config.yaml)",
+  );
 }
 
 /** Strip `mcpServers.imprint` from a JSON file in place, idempotently. */
@@ -59,6 +64,39 @@ async function cleanupJson(filePath: string, label: string): Promise<void> {
   if (Object.keys(obj.mcpServers).length === 0) delete obj.mcpServers;
 
   await fs.writeFile(filePath, JSON.stringify(obj, null, 2) + "\n");
+  console.log(`✓ Removed imprint from ${label}`);
+}
+
+/**
+ * Strip `mcp_servers.imprint` from a YAML file in place, idempotently.
+ * Uses Document API so the rest of the file (especially Hermes' large
+ * hand-maintained config) keeps its formatting.
+ */
+async function cleanupYaml(filePath: string, label: string): Promise<void> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(filePath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    return;
+  }
+  if (raw.trim().length === 0) return;
+
+  const doc = parseDocument(raw);
+  if (doc.errors.length > 0) return; // unparseable — leave alone
+  if (doc.contents === null || !isMap(doc.contents)) return;
+
+  if (!doc.hasIn(["mcp_servers", "imprint"])) return;
+  doc.deleteIn(["mcp_servers", "imprint"]);
+
+  // If the resulting `mcp_servers` map is empty, drop the key entirely
+  // so we don't leave a dangling `mcp_servers: {}` behind.
+  const mcp = doc.get("mcp_servers");
+  if (mcp && isMap(mcp) && mcp.items.length === 0) {
+    doc.delete("mcp_servers");
+  }
+
+  await fs.writeFile(filePath, doc.toString({ lineWidth: 0, indentSeq: false }));
   console.log(`✓ Removed imprint from ${label}`);
 }
 
@@ -107,7 +145,22 @@ export async function detectInstalledTools(): Promise<Tool[]> {
   ) {
     tools.push("codex");
   }
+  if (await yamlHasImprint(path.join(os.homedir(), ".hermes", "config.yaml"))) {
+    tools.push("hermes");
+  }
   return tools;
+}
+
+async function yamlHasImprint(filePath: string): Promise<boolean> {
+  try {
+    const raw = await fs.readFile(filePath, "utf8");
+    const doc = parseDocument(raw);
+    if (doc.errors.length > 0) return false;
+    if (doc.contents === null || !isMap(doc.contents)) return false;
+    return doc.hasIn(["mcp_servers", "imprint"]);
+  } catch {
+    return false;
+  }
 }
 
 async function jsonHasImprint(filePath: string): Promise<boolean> {
