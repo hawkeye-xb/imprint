@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { watch } from "vue";
 import { RouterLink, RouterView, useRouter } from "vue-router";
 import { useLogto } from "@logto/vue";
 import { callbackUrl, postSignOutUrl } from "./logto";
+import { useApi, SessionExpiredError } from "./api";
 
-const { isAuthenticated, signIn, signOut } = useLogto();
+const { isAuthenticated, isLoading, signIn, signOut } = useLogto();
 const router = useRouter();
+const api = useApi();
 
 async function handleLogin() {
   await signIn(callbackUrl);
@@ -14,6 +17,32 @@ async function handleLogout() {
   await signOut(postSignOutUrl);
   router.push("/");
 }
+
+// Verify the session with the worker as soon as Logto reports
+// authenticated. The SDK may still claim `isAuthenticated === true` after
+// the worker has rejected the JWT (key rotation, audience change, user
+// row deleted, etc) — without this ping we'd silently render a "logged
+// in" dashboard whose every action 401s. The ping is fire-and-forget:
+// `authedFetch` redirects on 401, otherwise it succeeds and we ignore
+// the body.
+let sessionPinged = false;
+watch(
+  [isAuthenticated, isLoading],
+  async ([authed, loading]) => {
+    if (loading || sessionPinged || !authed) return;
+    sessionPinged = true;
+    try {
+      await api.me();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      // Network / 5xx — keep the user on the page, they'll see the
+      // failure when they try to act. Don't redirect on transient
+      // errors or we'd loop on Cloudflare blips.
+      console.warn("session ping failed (non-auth):", err);
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

@@ -86,6 +86,17 @@ export function createApiRoutes() {
     });
   });
 
+  // --- Me (Logto-authenticated; dashboard pings this on load to verify
+  // the session is still valid. 401 here is the signal that triggers the
+  // dashboard's signIn redirect — see apps/dashboard/src/api.ts.) ---
+  app.get("/me", requireLogto, async (c) => {
+    const auth = c.get("auth");
+    return c.json({
+      userId: auth.userId,
+      email: auth.email ?? null,
+    });
+  });
+
   // --- Memories (PAT-authenticated, tool integrations) ---
   app.use("/memories", requirePat);
   app.use("/memories/*", requirePat);
